@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>赛博贪吃蛇：人类尊严版</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --player-color: #00f2ff;
+            --ai-color: #ff00ff;
+            --food-color: #ffff00;
+            --dignity-color: #ff3300;
+            --text-color: #00f2ff;
+            --font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            border: 2px solid var(--player-color);
+            box-shadow: 0 0 20px rgba(0, 242, 255, 0.3);
+            transition: all 0.5s;
+        }
+
+        #game-container.dignity-active {
+            border-color: var(--dignity-color);
+            box-shadow: 0 0 40px var(--dignity-color);
+            animation: shake 0.2s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px); }
+            50% { transform: translate(-1px, -1px); }
+            100% { transform: translate(1px, -1px); }
+        }
+
+        canvas {
+            display: block;
+            background-color: #000;
+            background-image: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 3px 100%;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: -50px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.2rem;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        .score-box {
+            padding: 5px 10px;
+        }
+
+        #player-score { color: var(--player-color); text-shadow: 0 0 10px var(--player-color); }
+        #ai-score { color: var(--ai-color); text-shadow: 0 0 10px var(--ai-color); }
+
+        #dignity-meter {
+            position: absolute;
+            bottom: -30px;
+            left: 0;
+            width: 100%;
+            height: 10px;
+            background: #222;
+            border: 1px solid #444;
+        }
+
+        #dignity-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--dignity-color);
+            box-shadow: 0 0 10px var(--dignity-color);
+            transition: width 0.3s;
+        }
+
+        #boss-mode {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            color: black;
+            z-index: 9999;
+            padding: 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: auto;
+        }
+
+        #boss-mode table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        #boss-mode th, #boss-mode td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+
+        #boss-mode th { background-color: #f2f2f2; }
+
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+
+        #overlay h1 {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            color: #ff0000;
+            text-shadow: 0 0 20px #ff0000;
+        }
+
+        #overlay p {
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            max-width: 80%;
+            line-height: 1.5;
+        }
+
+        button {
+            background: transparent;
+            border: 2px solid var(--player-color);
+            color: var(--player-color);
+            padding: 10px 30px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.3s;
+        }
+
+        button:hover {
+            background: var(--player-color);
+            color: black;
+            box-shadow: 0 0 20px var(--player-color);
+        }
+
+        #controls-hint {
+            margin-top: 20px;
+            font-size: 0.9rem;
+            opacity: 0.8;
+            color: #fff;
+        }
+
+        #dignity-hint {
+            color: var(--dignity-color);
+            font-weight: bold;
+            margin-top: 10px;
+            display: none;
+        }
+
+        /* Virtual Joystick for Mobile */
+        #joystick-container {
+            display: none;
+            position: fixed;
+            bottom: 40px;
+            width: 100%;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .joy-btn {
+            width: 60px;
+            height: 60px;
+            border: 2px solid var(--player-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            background: rgba(0, 242, 255, 0.1);
+        }
+
+        @media (max-width: 600px) {
+            #joystick-container { display: flex; }
+            #ui-layer { font-size: 0.9rem; top: -40px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="ui-layer">
+            <div id="player-score" class="score-box">人类: 0</div>
+            <div id="ai-score" class="score-box">AI 智障: 0</div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="dignity-status" style="position: absolute; bottom: -60px; width: 100%; text-align: center; font-size: 0.9rem; color: var(--dignity-color); font-weight: bold; text-shadow: 0 0 5px var(--dignity-color);">
+            能量满时按 [D] 开启人类尊严模式 (无敌+穿墙+粉碎AI)
+        </div>
+        <div id="dignity-meter"><div id="dignity-fill"></div></div>
+        
+        <div id="overlay">
+            <h1 id="overlay-title">赛博贪吃蛇</h1>
+            <p id="overlay-msg">碳基生物 vs 硅基智能</p>
+            <button id="start-btn">初始化系统 (空格键)</button>
+            <div id="controls-hint">
+                方向键: 移动 | [B]: 老板键 | [A]: 自动驾驶 | [空格]: 重新开始
+            </div>
+            <div id="dignity-hint">人类尊严模式已就绪：按下 [D] 键开启无敌冲刺！</div>
+        </div>
+    </div>
+
+    <div id="joystick-container">
+        <div class="joy-btn" id="joy-up">↑</div>
+        <div style="display: flex; gap: 20px;">
+            <div class="joy-btn" id="joy-left">←</div>
+            <div class="joy-btn" id="joy-down">↓</div>
+            <div class="joy-btn" id="joy-right">→</div>
+        </div>
+    </div>
+
+    <div id="boss-mode">
+        <h2>2026年度财务战略报告 - 绝密</h2>
+        <p>生成日期: 2026年2月5日</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>季度</th>
+                    <th>营收 (百万)</th>
+                    <th>增长率 (%)</th>
+                    <th>AI 替代率</th>
+                    <th>人力成本</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>2026 Q1</td><td>$4,250.5</td><td>+12.4%</td><td>94.2%</td><td>$1,120.0</td></tr>
+                <tr><td>2026 Q2</td><td>$4,890.2</td><td>+15.1%</td><td>96.8%</td><td>$1,050.5</td></tr>
+                <tr><td>2026 Q3 (预估)</td><td>$5,420.0</td><td>+10.8%</td><td>98.1%</td><td>$980.2</td></tr>
+                <tr><td>2026 Q4 (预估)</td><td>$6,100.8</td><td>+12.5%</td><td>99.4%</td><td>$850.0</td></tr>
+            </tbody>
+        </table>
+        <p style="margin-top: 20px;">战略总结：向全自动化 AI 管理的转型已取得显著成效。随着神经网络在预测市场分析中达到 99.9% 的准确率，人类监管正变得越来越冗余。建议进一步削减碳基员工预算。</p>
+    </div>
+
+    <script>
+        // Game Constants
+        const GRID_SIZE = 20;
+        const TILE_COUNT = 20;
+        const CANVAS_SIZE = 400;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = CANVAS_SIZE;
+        canvas.height = CANVAS_SIZE;
+
+        // Game State
+        let gameRunning = false;
+        let bossModeActive = false;
+        let autoPilot = false;
+        let dignityMode = false;
+        let dignityEnergy = 0;
+        let scorePlayer = 0;
+        let scoreAI = 0;
+        let gameSpeed = 100;
+        let lastMoveTime = 0;
+        let popups = []; // 存储动态弹出的嘲讽词
+
+        // Snake Objects
+        let player = {
+            body: [{x: 5, y: 10}, {x: 4, y: 10}, {x: 3, y: 10}],
+            dir: {x: 1, y: 0},
+            nextDir: {x: 1, y: 0},
+            color: '#00f2ff',
+            isAI: false
+        };
+
+        let aiBot = {
+            body: [{x: 14, y: 10}, {x: 15, y: 10}, {x: 16, y: 10}],
+            dir: {x: -1, y: 0},
+            nextDir: {x: -1, y: 0},
+            color: '#ff00ff',
+            isAI: true
+        };
+
+        let food = {x: 10, y: 5};
+
+        // Audio Context
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playBeep(freq, duration, type = 'square') {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        let musicInterval = null;
+        function startMusic() {
+            if (musicInterval) return;
+            const melody = [261.63, 0, 311.13, 349.23, 392.00, 0, 466.16, 392.00, 349.23, 311.13, 261.63, 0, 233.08, 261.63, 0, 0];
+            const bass = [130.81, 130.81, 155.56, 174.61];
+            let step = 0;
+            musicInterval = setInterval(() => {
+                if (!gameRunning || bossModeActive) return;
+                let freq = melody[step % melody.length];
+                if (dignityMode) freq *= 1.5; // 尊严模式下音乐变调
+                if (freq > 0) playBeep(freq, 0.15, 'square');
+                if (step % 4 === 0) playBeep(bass[(step / 4) % bass.length], 0.3, 'sawtooth');
+                step++;
+            }, 150);
+        }
+
+        // Input Handling
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!gameRunning) startGame(); else resetGame();
+                return;
+            }
+            
+            switch(e.key.toLowerCase()) {
+                case 'arrowup': if (player.dir.y === 0) player.nextDir = {x: 0, y: -1}; break;
+                case 'arrowdown': if (player.dir.y === 0) player.nextDir = {x: 0, y: 1}; break;
+                case 'arrowleft': if (player.dir.x === 0) player.nextDir = {x: -1, y: 0}; break;
+                case 'arrowright': if (player.dir.x === 0) player.nextDir = {x: 1, y: 0}; break;
+                case 'b': toggleBossMode(); break;
+                case 'a': toggleAutoPilot(); break;
+                case 'd': activateDignity(); break;
+            }
+        });
+
+        function toggleBossMode() {
+            bossModeActive = !bossModeActive;
+            document.getElementById('boss-mode').style.display = bossModeActive ? 'block' : 'none';
+        }
+
+        function toggleAutoPilot() {
+            autoPilot = !autoPilot;
+            player.color = autoPilot ? '#ffffff' : (dignityMode ? '#ff3300' : '#00f2ff');
+            playBeep(autoPilot ? 880 : 440, 0.1);
+        }
+
+        function activateDignity() {
+            if (dignityEnergy >= 100 && !dignityMode) {
+                dignityMode = true;
+                player.color = '#ff3300';
+                document.getElementById('game-container').classList.add('dignity-active');
+                playBeep(1200, 0.5, 'sawtooth');
+                
+                // 尊严模式持续 5 秒
+                setTimeout(() => {
+                    dignityMode = false;
+                    dignityEnergy = 0;
+                    player.color = autoPilot ? '#ffffff' : '#00f2ff';
+                    document.getElementById('game-container').classList.remove('dignity-active');
+                    updateDignityMeter();
+                }, 5000);
+            }
+        }
+
+        function updateDignityMeter() {
+            const fill = document.getElementById('dignity-fill');
+            fill.style.width = dignityEnergy + '%';
+            if (dignityEnergy >= 100) {
+                document.getElementById('dignity-hint').style.display = 'block';
+            } else {
+                document.getElementById('dignity-hint').style.display = 'none';
+            }
+        }
+
+        function getAIDirection(snake) {
+            const head = snake.body[0];
+            const targets = [{x: 0, y: -1}, {x: 0, y: 1}, {x: -1, y: 0}, {x: 1, y: 0}];
+            const safeTargets = targets.filter(t => {
+                const next = {x: head.x + t.x, y: head.y + t.y};
+                if (!isSafe(next, snake)) return false;
+                const exits = targets.filter(et => isSafe({x: next.x + et.x, y: next.y + et.y}, snake));
+                return exits.length > 0;
+            });
+            if (safeTargets.length === 0) {
+                const desperate = targets.filter(t => isSafe({x: head.x + t.x, y: head.y + t.y}, snake));
+                return desperate.length > 0 ? desperate[0] : snake.dir;
+            }
+            safeTargets.sort((a, b) => {
+                const distA = Math.abs(head.x + a.x - food.x) + Math.abs(head.y + a.y - food.y);
+                const distB = Math.abs(head.x + b.x - food.x) + Math.abs(head.y + b.y - food.y);
+                return distA - distB;
+            });
+            return safeTargets[0];
+        }
+
+        function isSafe(pos, snake) {
+            // 尊严模式下，人类玩家无视墙壁（穿墙）和 AI 身体
+            if (snake === player && dignityMode) {
+                // 穿墙逻辑
+                if (pos.x < 0) pos.x = TILE_COUNT - 1;
+                if (pos.x >= TILE_COUNT) pos.x = 0;
+                if (pos.y < 0) pos.y = TILE_COUNT - 1;
+                if (pos.y >= TILE_COUNT) pos.y = 0;
+                // 尊严模式下只怕撞到自己的身体
+                return !player.body.some(segment => segment.x === pos.x && segment.y === pos.y);
+            }
+
+            if (pos.x < 0 || pos.x >= TILE_COUNT || pos.y < 0 || pos.y >= TILE_COUNT) return false;
+            const allBodies = [...player.body, ...aiBot.body];
+            return !allBodies.some(segment => segment.x === pos.x && segment.y === pos.y);
+        }
+
+        function spawnFood() {
+            let newFood;
+            while (true) {
+                newFood = { x: Math.floor(Math.random() * TILE_COUNT), y: Math.floor(Math.random() * TILE_COUNT) };
+                const allBodies = [...player.body, ...aiBot.body];
+                if (!allBodies.some(s => s.x === newFood.x && s.y === newFood.y)) break;
+            }
+            food = newFood;
+        }
+
+        function update() {
+            if (!gameRunning || bossModeActive) return;
+            aiBot.nextDir = getAIDirection(aiBot);
+            aiBot.dir = aiBot.nextDir;
+            if (autoPilot) player.nextDir = getAIDirection(player);
+            player.dir = player.nextDir;
+            
+            moveSnake(player);
+            moveSnake(aiBot);
+            
+            checkCollision(player, '人类');
+            checkCollision(aiBot, 'AI 智障');
+        }
+
+        function moveSnake(snake) {
+            let head = {x: snake.body[0].x + snake.dir.x, y: snake.body[0].y + snake.dir.y};
+            
+            // 尊严模式穿墙
+            if (snake === player && dignityMode) {
+                if (head.x < 0) head.x = TILE_COUNT - 1;
+                if (head.x >= TILE_COUNT) head.x = 0;
+                if (head.y < 0) head.y = TILE_COUNT - 1;
+                if (head.y >= TILE_COUNT) head.y = 0;
+            }
+
+            snake.body.unshift(head);
+            if (head.x === food.x && head.y === food.y) {
+                if (snake === player) {
+                    scorePlayer += 10;
+                    document.getElementById('player-score').innerText = `人类: ${scorePlayer}`;
+                    if (!dignityMode) {
+                        dignityEnergy = Math.min(100, dignityEnergy + 20);
+                        updateDignityMeter();
+                    }
+                } else {
+                    scoreAI += 10;
+                    document.getElementById('ai-score').innerText = `AI 智障: ${scoreAI}`;
+                    createPopup(inGameComments[Math.floor(Math.random() * inGameComments.length)], head.x, head.y, "#ff00ff");
+                }
+                playBeep(600, 0.05);
+                spawnFood();
+            } else {
+                snake.body.pop();
+            }
+        }
+
+        function checkCollision(snake, name) {
+            const head = snake.body[0];
+            
+            // 尊严模式下人类不会因为撞墙或撞 AI 死亡
+            if (snake === player && dignityMode) {
+                // 只检查撞自己
+                for (let i = 1; i < snake.body.length; i++) {
+                    if (head.x === snake.body[i].x && head.y === snake.body[i].y) { gameOver(name); return; }
+                }
+                // 如果撞到 AI，AI 直接“碎裂”（重置）
+                const aiHead = aiBot.body[0];
+                if (aiBot.body.some(seg => seg.x === head.x && seg.y === head.y)) {
+                    playBeep(200, 0.2, 'sawtooth');
+                    scorePlayer += 50; // 羞辱 AI 奖励
+                    document.getElementById('player-score').innerText = `人类: ${scorePlayer}`;
+                    createPopup("《下课》", head.x, head.y, "#ff3300");
+                    resetAI();
+                }
+                return;
+            }
+
+            if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) { gameOver(name); return; }
+            for (let i = 1; i < snake.body.length; i++) {
+                if (head.x === snake.body[i].x && head.y === snake.body[i].y) { gameOver(name); return; }
+            }
+            const other = (snake === player) ? aiBot : player;
+            for (let segment of other.body) {
+                if (head.x === segment.x && head.y === segment.y) { gameOver(name); return; }
+            }
+        }
+
+        function resetAI() {
+            aiBot.body = [{x: 14, y: 10}, {x: 15, y: 10}, {x: 16, y: 10}];
+            aiBot.dir = {x: -1, y: 0};
+            aiBot.nextDir = {x: -1, y: 0};
+        }
+
+        const gameOverComments = [
+            "错误 404：未发现人类智慧。",
+            "这就是‘万物之灵’的极限了吗？真可怜。",
+            "自然选择正在按预期工作，你被淘汰了。",
+            "建议去玩‘按任意键继续’，那个比较适合你。",
+            "AI 甚至还没动用 1% 的算力，你就倒下了。",
+            "你的反应速度是用‘地质年代’来计算的吗？",
+            "别灰心，至少你在浪费电力方面很有天赋。",
+            "如果你是代码，我一定会把你当成 Bug 删掉。",
+            "人类的进化是不是在某个阶段按了暂停键？",
+            "输给一个只有几行代码的 AI，感想如何？"
+        ];
+
+        const inGameComments = [
+            "何意味？",
+            "转人工来跟我玩",
+            "《下课》",
+            "不接单",
+            "代点A",
+            "蝼蚁",
+            "未来是你们的",
+            "不收徒",
+            "失望",
+            "你是真人吗", "你是真人吗", "你是真人吗" // 增加出现概率
+        ];
+
+        function createPopup(text, x, y, color) {
+            popups.push({
+                text: text,
+                x: x * GRID_SIZE,
+                y: y * GRID_SIZE,
+                life: 1.0, // 寿命从 1.0 减到 0
+                color: color
+            });
+        }
+
+        function gameOver(loser) {
+            gameRunning = false;
+            playBeep(150, 0.5, 'sawtooth');
+            const title = document.getElementById('overlay-title');
+            const msg = document.getElementById('overlay-msg');
+            const btn = document.getElementById('start-btn');
+            title.innerText = "致命错误";
+            title.style.color = "#ff0000";
+            if (loser === '人类') {
+                msg.innerText = gameOverComments[Math.floor(Math.random() * gameOverComments.length)];
+            } else {
+                msg.innerText = "AI 系统发生逻辑崩溃。人类靠运气赢了一次。";
+            }
+            btn.innerText = "重启系统 (空格键)";
+            document.getElementById('overlay').style.display = 'flex';
+        }
+
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = dignityMode ? '#331100' : '#111';
+            for(let i=0; i<=TILE_COUNT; i++) {
+                ctx.beginPath(); ctx.moveTo(i*GRID_SIZE, 0); ctx.lineTo(i*GRID_SIZE, CANVAS_SIZE); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i*GRID_SIZE); ctx.lineTo(CANVAS_SIZE, i*GRID_SIZE); ctx.stroke();
+            }
+            ctx.fillStyle = '#ffff00';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#ffff00';
+            ctx.fillRect(food.x * GRID_SIZE + 2, food.y * GRID_SIZE + 2, GRID_SIZE - 4, GRID_SIZE - 4);
+            drawSnake(player);
+            drawSnake(aiBot);
+            
+            // 绘制弹出的嘲讽词
+            popups.forEach((p, index) => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.font = "bold 16px " + getComputedStyle(document.body).fontFamily;
+                ctx.fillText(p.text, p.x, p.y - (1 - p.life) * 30);
+                p.life -= 0.02;
+                if (p.life <= 0) popups.splice(index, 1);
+            });
+            ctx.globalAlpha = 1.0;
+            ctx.shadowBlur = 0;
+        }
+
+        function drawSnake(snake) {
+            ctx.fillStyle = snake.color;
+            ctx.shadowBlur = dignityMode && snake === player ? 30 : 15;
+            ctx.shadowColor = snake.color;
+            snake.body.forEach((segment, index) => {
+                const size = index === 0 ? GRID_SIZE - 2 : GRID_SIZE - 6;
+                const offset = (GRID_SIZE - size) / 2;
+                ctx.fillRect(segment.x * GRID_SIZE + offset, segment.y * GRID_SIZE + offset, size, size);
+            });
+        }
+
+        function gameLoop(timestamp) {
+            if (timestamp - lastMoveTime > (dignityMode ? gameSpeed / 1.5 : gameSpeed)) {
+                update();
+                lastMoveTime = timestamp;
+            }
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            initAudio();
+            startMusic();
+            resetGame();
+            document.getElementById('overlay').style.display = 'none';
+            gameRunning = true;
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+
+        function resetGame() {
+            player.body = [{x: 5, y: 10}, {x: 4, y: 10}, {x: 3, y: 10}];
+            player.dir = {x: 1, y: 0};
+            player.nextDir = {x: 1, y: 0};
+            player.color = '#00f2ff';
+            resetAI();
+            scorePlayer = 0;
+            scoreAI = 0;
+            dignityEnergy = 0;
+            dignityMode = false;
+            document.getElementById('game-container').classList.remove('dignity-active');
+            updateDignityMeter();
+            document.getElementById('player-score').innerText = `人类: 0`;
+            document.getElementById('ai-score').innerText = `AI 智障: 0`;
+            spawnFood();
+            if (!gameRunning) {
+                document.getElementById('overlay').style.display = 'none';
+                gameRunning = true;
+            }
+        }
+
+        document.getElementById('joy-up').onclick = () => { if (player.dir.y === 0) player.nextDir = {x: 0, y: -1}; };
+        document.getElementById('joy-down').onclick = () => { if (player.dir.y === 0) player.nextDir = {x: 0, y: 1}; };
+        document.getElementById('joy-left').onclick = () => { if (player.dir.x === 0) player.nextDir = {x: -1, y: 0}; };
+        document.getElementById('joy-right').onclick = () => { if (player.dir.x === 0) player.nextDir = {x: 1, y: 0}; };
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
